@@ -2,11 +2,11 @@
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>유리 다리 그리기 시험 2</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:#05070d;color:#eef1f6;font-family:"Malgun Gothic","Segoe UI",sans-serif;word-break:keep-all}body{display:flex;gap:4vh;padding:2.5vh}#pic{height:95vh;aspect-ratio:9/16;background:#0a0e18;flex:none}main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2.2vh;justify-content:center}
-h1{font-size:4vh;margin:0}#big{font-size:8vh;font-weight:700;line-height:1.1;color:#ffc06a}#msg,#first{font-size:3.4vh;line-height:1.4}#log{font-size:3vh;line-height:1.5;color:#b9c6dd;white-space:pre-line}#err{font-size:3vh;color:#ff9a8a;overflow-wrap:anywhere}small{font-size:2vh;color:#8794ad;line-height:1.5}#dot{position:fixed;right:2vh;bottom:2vh;width:2vh;height:2vh;border-radius:50%;background:#e8a860}
+h1{font-size:4vh;margin:0}#big{font-size:8vh;font-weight:700;line-height:1.1;color:#ffc06a}#msg,#first{font-size:3.4vh;line-height:1.4}#log{font-size:2.6vh;line-height:1.5;color:#b9c6dd;white-space:pre-line}#err{font-size:3vh;color:#ff9a8a;overflow-wrap:anywhere}small{font-size:2vh;color:#8794ad;line-height:1.5}#dot{position:fixed;right:2vh;bottom:2vh;width:2vh;height:2vh;border-radius:50%;background:#e8a860}
 </style></head><body><canvas id="pic"></canvas><main><h1>유리 다리 그리기 시험 2</h1><div id="big">준비 중</div><div id="msg"></div><div id="first"></div><div id="log"></div><div id="err"></div><small>몸 모형: BodyParts3D, © 라이프사이언스 통합데이터베이스센터, CC BY 4.0. 모양을 고쳐서 썼습니다.<br><span id="gpu"></span> <span id="net"></span></small></main><div id="dot"></div>
 <script type="x" id="fs">#version 300 es
 precision highp float; precision highp int; precision highp usampler2D; precision highp sampler2D;
-uniform usampler2D tN, tT, tV, tA; uniform sampler2D tP; uniform vec2 size; uniform uint smp; uniform float glow, dist, high; uniform vec3 R, Up, W, C; out vec4 outc;
+uniform usampler2D tN, tT, tV, tA; uniform sampler2D tP; uniform vec2 size; uniform uint smp; uniform int diag; uniform float glow, dist, high; uniform vec3 R, Up, W, C; out vec4 outc;
 const float PI = 3.14159265; uint rng;
 float rnd() { rng = rng * 747796405u + 2891336453u; uint w = ((rng >> ((rng >> 28u) + 4u)) ^ rng) * 277803737u; return float(((w >> 22u) ^ w) >> 8u) / 16777216.0; }
 uvec4 at(usampler2D t, uint i) { return texelFetch(t, ivec2(int(i & 2047u), int(i >> 11u)), 0); }
@@ -16,11 +16,11 @@ void lamp(int i, out vec4 p, out vec3 e) { vec3 a = i == 0 ? normalize(R * -.80 
 // light seen along a ray, and the chance that lamp sampling picks this direction
 vec4 seen(vec3 o, vec3 d, float t) { vec4 r = vec4(0.0); for (int i = 0; i < 3; i++) { vec4 p; vec3 e; lamp(i, p, e); vec3 n = -normalize(p.xyz), c = p.xyz + C - o; float q = dot(d, n); if (q < -1e-4) { float s = dot(c, n) / q; vec3 h = d * s - c; if (s > 0.0 && s < t && dot(h, h) < p.w * p.w) r += vec4(e, s * s / (-q * PI * p.w * p.w * 3.0)); } } return r; }
 void main() {
-  ivec2 f = ivec2(gl_FragCoord.xy); vec2 px = vec2(float(f.x), size.y - 1.0 - float(f.y)); rng = (uint(f.y * int(size.x) + f.x) * 1973u + 9277u) ^ ((smp * 26699u + 1u) * 1664525u); rnd(); rnd(); px += vec2(rnd(), rnd());
+  ivec2 f = ivec2(gl_FragCoord.xy); vec2 px = vec2(float(f.x), size.y - 1.0 - float(f.y)); rng = (uint(f.y * int(size.x) + f.x) * 1973u + 9277u) ^ ((smp * 26699u + 1u) * 1664525u); if (diag == 2) { uint i = uint(f.y * int(size.x) + f.x); outc = vec4(at(tN, i) >> 12u); return; } vec4 dg = vec4(0.0); rnd(); rnd(); px += vec2(rnd(), rnd());
   vec3 o = C + W * dist, d = normalize(C + R * ((px.x - size.x * .5) / size.y * high) - Up * ((px.y / size.y - .5) * high) - o), c = vec3(0.0), w = vec3(1.0); int ins = 0; float ten = 0.0;
   for (int b = 0; b < 14; b++) {
-    vec3 inv = 1.0 / mix(d, vec3(1e-9), lessThan(abs(d), vec3(1e-9))); float ht = 20.0; uint hit = 0xffffffffu, i = 0u, j = 0u, je = 0u, end = at(tN, 0u).w; vec2 hb = vec2(0.0);
-    for (int k = 0; k < 1500; k++) {                     // each turn: one triangle, or one box (no stack: every box knows where to go next)
+    vec3 inv = 1.0 / mix(d, vec3(1e-6), lessThan(abs(d), vec3(1e-6))); float ht = 20.0; int used = 0; uint hit = 0xffffffffu, i = 0u, j = 0u, je = 0u, end = at(tN, 0u).w; vec2 hb = vec2(0.0);
+    for (int k = 0; k < 2500; k++) { used = k;                    // each turn: one triangle, or one box (no stack: every box knows where to go next)
       if (j < je) {
         uvec4 t = at(tT, j); j++; vec3 p0 = uintBitsToFloat(at(tV, t.x).xyz), e1 = uintBitsToFloat(at(tV, t.y).xyz) - p0, e2 = uintBitsToFloat(at(tV, t.z).xyz) - p0, pv = cross(d, e2), tv = o - p0, q = cross(tv, e1); float det = dot(e1, pv), id = abs(det) > 1e-16 ? 1.0 / det : 0.0, u = dot(tv, pv) * id, v = dot(d, q) * id, tt = dot(e2, q) * id;
         if (id != 0.0 && u >= 0.0 && v >= 0.0 && u + v <= 1.0 && tt > 0.0 && tt < ht) { ht = tt; hit = j - 1u; hb = vec2(u, v); }
@@ -29,6 +29,7 @@ void main() {
         if (ok && B.w > 0u) { j = B.w >> 4u; je = j + (B.w & 15u); } i = ok ? i + 1u : A.w;
       }
     }
+    dg += vec4(float(used + 1), 1.0, used >= 2499 ? 1.0 : 0.0, b == 0 && hit == 0xffffffffu ? 1.0 : 0.0);
     if (ins > 0) { float l = min(ht, .08); vec3 k = mix(vec3(9.0, 42.0, 120.0), vec3(5.0, 14.0, 34.0), ten), T = exp(-k * l); c += w * mix(vec3(1.0, .60, .15), vec3(1.0, .76, .42), ten) * glow * (1.0 - T) / k; w *= T; }
     if (b > 0) c += w * seen(o, d, ht).xyz;
     if (hit == 0xffffffffu) break;
@@ -49,6 +50,7 @@ void main() {
     }
     if (b > 3) { float q = min(max(w.x, max(w.y, w.z)), .95); if (rnd() > q) break; w /= q; }
   }
+  if (diag == 1) { outc = dg; return; }
   c = min(c, vec3(12.0)); if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0); outc = vec4(c, 1.0) + (smp > 0u ? texelFetch(tP, f, 0) : vec4(0.0));
 }
 </script>
@@ -71,12 +73,17 @@ const wake = async () => { try { await navigator.wakeLock.request("screen") } ca
   await go("보여 주는 식 만들기"); const PS = await make($("show").textContent); await go("그리는 식 만들기"); const PT = await make($("fs").textContent); if (stop) return;
   await go("모형 옮기기"); const S = [["tN", 4], ["tT", 4], ["tV", 4], ["tA", 1]]; g.useProgram(PT); S.forEach(([n, c], i) => { const u = new Uint32Array(buf, off, H.n[i] / 4), N = u.length / c, rows = Math.ceil(N / 2048), full = N >> 11, F = c === 4 ? g.RGBA_INTEGER : g.RED_INTEGER; off += H.n[i]; g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, g.createTexture()); g.texStorage2D(g.TEXTURE_2D, 1, c === 4 ? g.RGBA32UI : g.R32UI, 2048, rows); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST); if (full) g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, 2048, full, F, g.UNSIGNED_INT, u.subarray(0, full * 2048 * c)); if (N & 2047) g.texSubImage2D(g.TEXTURE_2D, 0, 0, full, N & 2047, 1, F, g.UNSIGNED_INT, u.subarray(full * 2048 * c)); g.uniform1i(g.getUniformLocation(PT, n), i) });
   const U = n => g.getUniformLocation(PT, n); for (const n of ["R", "Up", "W", "C"]) g.uniform3fv(U(n), H.cam[n]); g.uniform1f(U("dist"), H.cam.dist); g.uniform1f(U("high"), H.cam.high); g.uniform1f(U("glow"), 11); g.uniform1i(U("tP"), 4); g.useProgram(PS); g.uniform1i(g.getUniformLocation(PS, "tP"), 4); g.bindVertexArray(g.createVertexArray()); g.activeTexture(g.TEXTURE4); const px = new Float32Array(4); if (g.getError()) throw Error("그래픽 오류"); const out = {};
+  // before drawing: read the model back, and count how far each ray walks
+  await go("살펴보기"); { const w = 270, h = 480, t = g.createTexture(), f = g.createFramebuffer(), a = new Float32Array(w * h * 4), node = new Uint32Array(buf, 4 + hl, H.n[0] / 4); g.bindTexture(g.TEXTURE_2D, t); g.texStorage2D(g.TEXTURE_2D, 1, g.RGBA32F, w, h); g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, t, 0); g.bindTexture(g.TEXTURE_2D, null); g.viewport(0, 0, w, h); g.useProgram(PT); g.uniform2f(U("size"), w, h); g.uniform1ui(U("smp"), 0);
+    g.uniform1i(U("diag"), 2); g.drawArrays(g.TRIANGLES, 0, 3); g.readPixels(0, 0, w, h, g.RGBA, g.FLOAT, a); let bad = 0; const n = Math.min(a.length, node.length); for (let i = 0; i < n; i++) if (a[i] !== node[i] >>> 12) bad++;
+    g.uniform1i(U("diag"), 1); const t0 = performance.now(); g.enable(g.SCISSOR_TEST); for (let y = 0; y < h && !stop; y += 16) { g.scissor(0, y, w, 16); g.drawArrays(g.TRIANGLES, 0, 3); g.readPixels(0, y, 1, 1, g.RGBA, g.FLOAT, px); await new Promise(r => setTimeout(r)) } g.disable(g.SCISSOR_TEST); g.readPixels(0, 0, w, h, g.RGBA, g.FLOAT, a); const d = (performance.now() - t0) / 1000; g.uniform1i(U("diag"), 0); let S = [0, 0, 0, 0]; for (let i = 0; i < a.length; i++) S[i & 3] += a[i]; g.deleteTexture(t); g.deleteFramebuffer(f); if (g.getError()) throw Error("그래픽 오류"); end();
+    lines.push(`모형 읽기: ${bad ? "틀림 " + bad + "개" : "맞음"}`, `광선 하나에 평균 ${(S[0] / S[1]).toFixed(0)}걸음, 픽셀당 광선 ${(S[1] / w / h).toFixed(2)}개`, `한도에 걸린 광선 ${(S[2] / S[1] * 100).toFixed(3)}%, 첫 빛이 빗나간 픽셀 ${(S[3] / w / h * 100).toFixed(2)}%`, `살펴보기 한 겹 ${d.toFixed(2)}초`); stage = ""; log(); out.diag = { bad, S, d } }
   const draw = async (w, h, spp, name) => {
     await go(name); cv.width = w; cv.height = h; g.viewport(0, 0, w, h); const B = [0, 1].map(() => { const t = g.createTexture(), f = g.createFramebuffer(); g.bindTexture(g.TEXTURE_2D, t); g.texStorage2D(g.TEXTURE_2D, 1, g.RGBA32F, w, h); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST); g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, t, 0); return { t, f } });
     put("msg", "그리는 중이에요. 이 화면을 그대로 두세요."); const t0 = performance.now(); let tw = 32, th = 8, shown = 0, br = t0, worst = 0, last = 30;
     for (let s = 0; s < spp && !stop; s++) {
       for (let y = 0; y < h && !stop;) { const m = Math.min(th, h - y); for (let x = 0; x < w && !stop;) { const n = Math.min(tw, w - x), a = performance.now(); g.useProgram(PT); g.uniform2f(U("size"), w, h); g.uniform1ui(U("smp"), s); g.bindTexture(g.TEXTURE_2D, B[s & 1 ^ 1].t); g.bindFramebuffer(g.FRAMEBUFFER, B[s & 1].f); g.enable(g.SCISSOR_TEST); g.scissor(x, y, n, m); g.drawArrays(g.TRIANGLES, 0, 3); g.readPixels(x, y, 1, 1, g.RGBA, g.FLOAT, px); const d = Math.max(.5, performance.now() - a); worst = Math.max(worst, d); x += n; if (tw < w || d > 30) tw = Math.max(8, Math.min(w, Math.round(tw * Math.min(1.5, Math.max(.3, 30 / d))))); last = n >= w ? d : 30; if (performance.now() - br > 200) { await new Promise(r => setTimeout(r)); br = performance.now() } } if (tw < w && th > 8) th >>= 1; else if (tw >= w && last < 21) th = Math.min(h, Math.ceil(th * Math.min(1.5, 30 / last))); y += m }
-      if (stop) return; const sec = (performance.now() - t0) / 1000; if (performance.now() - shown > 1500 || s === spp - 1) { if (g.getError()) throw Error("그래픽 오류"); g.disable(g.SCISSOR_TEST); g.useProgram(PS); g.bindTexture(g.TEXTURE_2D, B[s & 1].t); g.bindFramebuffer(g.FRAMEBUFFER, null); g.drawArrays(g.TRIANGLES, 0, 3); shown = performance.now(); put("big", sec.toFixed(1) + "초"); lines[lines.length - 1] = `${name} ${s + 1}/${spp}겹, 1초에 ${((s + 1) / sec).toFixed(2)}겹`; log(); await paint() }
+      if (stop) return; const sec = (performance.now() - t0) / 1000; if (performance.now() - shown > 1500 || s === spp - 1) { if (g.getError()) throw Error("그래픽 오류"); g.disable(g.SCISSOR_TEST); g.useProgram(PS); g.bindTexture(g.TEXTURE_2D, B[s & 1].t); g.bindFramebuffer(g.FRAMEBUFFER, null); g.drawArrays(g.TRIANGLES, 0, 3); shown = performance.now(); put("big", sec.toFixed(1) + "초"); lines[lines.length - 1] = `${name} ${s + 1}/${spp}겹, 한 겹에 ${(sec / (s + 1)).toFixed(2)}초`; log(); await paint() }
     }
     const sec = (performance.now() - t0) / 1000; for (const b of B) { g.deleteTexture(b.t); g.deleteFramebuffer(b.f) } out[name] = { w, h, spp, sec, worst }; stage = ""; lines[lines.length - 1] = `${name} ${w}×${h} ${spp}겹 ${sec.toFixed(1)}초`; log(); const pic = await new Promise(r => cv.toBlob(b => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b) }, "image/jpeg", .92)); store("", JSON.stringify({ out, lines, pic })); window.RESULT = { out, lines }; return sec
   };
