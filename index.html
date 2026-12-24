@@ -1,0 +1,33 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>그리기 시험</title>
+<style>html,body{margin:0;height:100%;background:#0b1020;color:#e8ecf5;font-family:"Segoe UI","Malgun Gothic",sans-serif}main{padding:6vh 6vw}h1{font-size:7vh;margin:0 0 3vh}p{font-size:4vh;margin:1.5vh 0;line-height:1.4}#dot{position:fixed;bottom:4vh;right:4vw;width:3vh;height:3vh;border-radius:50%;background:#e8a860}</style></head>
+<body><main><h1 id="h">확인하고 있어요</h1><p id="a"></p><p id="b"></p><p id="c"></p></main><div id="dot"></div>
+<script type="module">
+const $=i=>document.getElementById(i),V0=Date.now();
+let cfg={v:0,page:"",report:""};
+const get=async()=>(await fetch("version.json?t="+Date.now(),{cache:"no-store"})).json();
+const report=async o=>{if(!cfg.report)return false;try{return(await fetch(cfg.report,{method:"POST",body:JSON.stringify(o)})).ok}catch{return false}};
+let t=0;(function f(){t+=.02;$("dot").style.opacity=.55+.45*Math.sin(t);requestAnimationFrame(f)})();
+let lock;const wake=async()=>{try{lock=await navigator.wakeLock.request("screen")}catch{}};wake();document.addEventListener("visibilitychange",()=>document.visibilityState=="visible"&&wake());
+try{cfg=await get()}catch{}
+let mine=cfg.v;
+if(cfg.page)location.replace(cfg.page+"?v="+cfg.v);
+setInterval(async()=>{try{const n=await get();if(n.v!==mine){n.page?location.replace(n.page+"?v="+n.v):location.reload()}$("c").textContent="새 그림을 기다리고 있어요 · "+Math.round((Date.now()-V0)/60000)+"분째"}catch{$("c").textContent="인터넷이 잠깐 끊겼어요. 다시 해 볼게요"}},20000);
+try{
+ if(!navigator.gpu)throw Error("그래픽 계산을 쓸 수 없어요");
+ const ad=await navigator.gpu.requestAdapter({powerPreference:"high-performance"});if(!ad)throw Error("그래픽 장치를 찾지 못했어요");
+ const dev=await ad.requestDevice(),N=1<<20,IT=256;
+ const m=dev.createShaderModule({code:`@group(0)@binding(0) var<storage,read_write> o:array<f32>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) g:vec3u){var a=vec4f(f32(g.x+g.y*65536u)*1e-6)+vec4f(.1,.2,.3,.4);var b=a.wzyx;
+for(var i=0u;i<${IT}u;i++){a=fma(a,vec4f(.999),b*.001);b=fma(b,vec4f(.998),a*.002);}o[(g.x+g.y*16384u)%1024u]=dot(a,b);}`});
+ const pipe=dev.createComputePipeline({layout:"auto",compute:{module:m,entryPoint:"main"}});
+ const buf=dev.createBuffer({size:4096,usage:GPUBufferUsage.STORAGE});
+ const bg=dev.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:buf}}]});
+ const run=async()=>{const e=dev.createCommandEncoder(),p=e.beginComputePass();p.setPipeline(pipe);p.setBindGroup(0,bg);p.dispatchWorkgroups(256,64);p.end();dev.queue.submit([e.finish()]);await dev.queue.onSubmittedWorkDone()};
+ await run();const s=performance.now();let k=0;while(performance.now()-s<10000){await run();k++}
+ const sec=(performance.now()-s)/1000,tf=k*N*IT*24/sec/1e12;
+ $("h").textContent="준비됐어요";$("a").textContent="이 화면을 그대로 켜 두세요. 그림은 스스로 들어와요.";
+ const ok=await report({kind:"speed",tflops:+tf.toFixed(3),runs:k,wake:!!lock,w:innerWidth,h:innerHeight});
+ $("b").textContent="계산 속도 "+tf.toFixed(2)+(ok?" · 결과를 보냈어요":" · 결과 보내기는 안 됐어요");
+}catch(e){$("h").textContent="문제가 있어요";$("a").textContent=e.message;report({kind:"error",m:String(e.message).slice(0,200)})}
+$("c").textContent="새 그림을 기다리고 있어요";
+</script></body></html>
