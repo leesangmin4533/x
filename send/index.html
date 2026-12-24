@@ -4,11 +4,11 @@
 // sends only test timings kept by the earlier test pages (no pictures) to a public test broker, as retained messages under 4 KB
 const TOPIC="r/ff761ef0462fa8a1ab9115698090b", $=i=>document.getElementById(i), Q=new URLSearchParams(location.search), v=Q.get("v")||"0", who=Q.get("who")||"x", wait=ms=>new Promise(r=>setTimeout(r,ms));
 if(!Q.has("who"))setInterval(async()=>{try{const n=await(await fetch("../version.json?t="+Date.now(),{cache:"no-store"})).json();if(String(n.v)!==v)location.replace(n.page?"../"+n.page+"?v="+n.v:"../?v="+n.v)}catch{}},20000);
-const all={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!/^leg\d-/.test(k))continue;try{const d=JSON.parse(localStorage.getItem(k));delete d.pics;all[k]=d}catch{}}
+const all={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!/^leg\d-/.test(k))continue;try{const d=JSON.parse(localStorage.getItem(k));for(const q in d)if(JSON.stringify(d[q]??0).length>4000)delete d[q];all[k]=d}catch{}}
 const E=new TextEncoder(),b=E.encode(JSON.stringify(all));let s="";for(const c of b)s+=String.fromCharCode(c);const t=btoa(s),of=Math.ceil(t.length/3000);
 const str=x=>{const e=E.encode(x);return[e.length>>8,e.length&255,...e]},pkt=(h,body)=>{const l=[];let n=body.length;do{let d=n%128;n=n>>7;l.push(n?d|128:d)}while(n);return new Uint8Array([h,...l,...body])};
-const once=()=>new Promise((ok,no)=>{const w=new WebSocket("wss://broker.hivemq.com:8884/mqtt","mqtt");w.binaryType="arraybuffer";let n=0;const tm=setTimeout(()=>{w.close();no("시간이 지났어요")},25000);
- const pub=()=>w.send(pkt(0x33,[...str(TOPIC+"/"+who+"/"+(n+1)),0,n+1,...E.encode(`${v} ${n+1}/${of} ${t.slice(n*3000,(n+1)*3000)}`)]));
+const once=()=>new Promise((ok,no)=>{const w=new WebSocket("wss://broker.hivemq.com:8884/mqtt","mqtt");w.binaryType="arraybuffer";let n=0;const tm=setTimeout(()=>{w.close();no("시간이 지났어요")},50000);
+ const pub=()=>w.send(pkt(0x33,[...str(TOPIC+"/"+who+v+"/"+(n+1)),0,n+1,...E.encode(`${v} ${n+1}/${of} ${t.slice(n*3000,(n+1)*3000)}`)]));
  w.onopen=()=>w.send(pkt(0x10,[...str("MQTT"),4,2,0,60,...str("h"+Math.random().toString(36).slice(2,12))]));
  w.onmessage=e=>{const m=new Uint8Array(e.data);if(m[0]===0x20){if(m[3])return no("거절 "+m[3]);pub()}else if(m[0]===0x40){n++;$("a").textContent=`${n} / ${of}`;if(n<of)pub();else{clearTimeout(tm);w.close();ok()}}};
  w.onerror=()=>{clearTimeout(tm);no("연결이 안 됐어요")}});
