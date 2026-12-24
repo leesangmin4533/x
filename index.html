@@ -1,35 +1,52 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>그리기 시험</title>
-<style>html,body{margin:0;height:100%;background:#0b1020;color:#e8ecf5;font-family:"Segoe UI","Malgun Gothic",sans-serif}main{padding:5vh 5vw}h1{font-size:6vh;margin:0 0 2vh}p{font-size:3vh;margin:1vh 0;line-height:1.35}#log p{font-size:2.7vh}#dot{position:fixed;bottom:4vh;right:4vw;width:3vh;height:3vh;border-radius:50%;background:#e8a860}</style></head>
-<body><main><h1 id="h">확인하고 있어요</h1><p id="a">잠깐만 기다려 주세요. 화면이 몇 번 바뀔 수 있어요.</p><div id="log"></div><p id="c"></p></main><div id="dot"></div>
+<style>html,body{margin:0;height:100%;background:#0b1020;color:#e8ecf5;font-family:"Segoe UI","Malgun Gothic",sans-serif}body{display:flex}main{padding:5vh 4vw;flex:1}h1{font-size:6vh;margin:0 0 2vh}p{font-size:3vh;margin:1.2vh 0;line-height:1.35}canvas{height:90vh;margin:5vh 4vw 5vh 0;border-radius:12px;background:#111a33}#dot{position:fixed;bottom:3vh;left:4vw;width:2.5vh;height:2.5vh;border-radius:50%;background:#e8a860}</style></head>
+<body><main><h1 id="h">확인하고 있어요</h1><p id="a">40초쯤 걸려요.</p><div id="log"></div><p id="c"></p></main><canvas id="cv" width="360" height="640"></canvas><div id="dot"></div>
 <script type="module">
-const $=i=>document.getElementById(i),T0=Date.now(),MAX=4;
+const $=i=>document.getElementById(i),T0=Date.now(),wait=ms=>new Promise(r=>setTimeout(r,ms));
 const get=async()=>(await fetch("version.json?t="+Date.now(),{cache:"no-store"})).json();
 let mine=null;try{mine=await get()}catch{}
 if(mine?.page)location.replace(mine.page+"?v="+mine.v);
 setInterval(async()=>{try{const n=await get();if(!mine)mine=n;if(n.v!==mine.v){n.page?location.replace(n.page+"?v="+n.v):location.replace("?v="+n.v)}$("c").textContent="새 그림을 기다리고 있어요 · "+Math.round((Date.now()-T0)/60000)+"분째"}catch{$("c").textContent="인터넷이 잠깐 끊겼어요. 다시 해 볼게요"}},20000);
 let t=0;(function f(){t+=.02;$("dot").style.opacity=.55+.45*Math.sin(t);requestAnimationFrame(f)})();
 try{await navigator.wakeLock.request("screen")}catch{}
-const key="s"+(mine?.v??0);let S=JSON.parse(sessionStorage.getItem(key)||'{"n":0,"log":[]}');
-const show=()=>{$("log").innerHTML="";for(const l of S.log){const p=document.createElement("p");p.textContent=l;$("log").append(p)}};
-const save=()=>sessionStorage.setItem(key,JSON.stringify(S));show();
-const names=["1번 방법 (계산, 천천히 늘리기)","2번 방법 (더 단순한 계산)","3번 방법 (그리기 방식)","4번 방법 (옛 방식)"];
-const limit=(p,s)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(Error("응답 없음 "+s+"초")),s*1000))]);
-let stage="시작";const keep=[];window.__k=keep;
-async function dev(){stage="장치 찾기";const ad=await limit(navigator.gpu.requestAdapter(),15);if(!ad)throw Error("장치 없음");keep.push(ad);stage="장치 열기";const d=await limit(ad.requestDevice(),15);keep.push(d);d.lost.then(i=>{S.lost=(i.reason||"")+" "+(i.message||"")});return d}
-async function ramp(run){let best=0,n=1;const beg=performance.now();while(performance.now()-beg<12000){const s=performance.now();const fl=await limit(run(n),20);const ms=performance.now()-s;best=Math.max(best,fl/ms/1e9);stage="계산 크기 "+n+"배";if(ms<60&&n<4096)n*=2;await new Promise(r=>setTimeout(r,10))}return best}
-async function compute(simple){const d=await dev();stage="프로그램 준비";const IT=simple?32:128,step=simple?"a=a*0.999+b*0.001;b=b*0.998+a*0.002;":"a=fma(a,vec4f(.999),b*.001);b=fma(b,vec4f(.998),a*.002);";
- const m=d.createShaderModule({code:`@group(0)@binding(0) var<storage,read_write> o:array<f32>;@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) g:vec3u){var a=vec4f(f32(g.x)*1e-6+.1,.2,.3,.4);var b=a.wzyx;for(var i=0u;i<${IT}u;i++){${step}}o[g.x%1024u]=dot(a,b);}`});
- const pipe=await limit(d.createComputePipelineAsync({layout:"auto",compute:{module:m,entryPoint:"main"}}),30);keep.push(m,pipe);
- const buf=d.createBuffer({size:4096,usage:GPUBufferUsage.STORAGE});const bg=d.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:buf}}]});keep.push(buf,bg);stage="첫 계산";
- return ramp(async n=>{const e=d.createCommandEncoder();let left=n*16;const p=e.beginComputePass();p.setPipeline(pipe);p.setBindGroup(0,bg);while(left>0){const k=Math.min(left,1024);p.dispatchWorkgroups(k);left-=k}p.end();d.queue.submit([e.finish()]);await d.queue.onSubmittedWorkDone();return n*16*64*IT*24})}
-async function draw(){const d=await dev();stage="프로그램 준비";const IT=64,m=d.createShaderModule({code:`@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,0.,1.);}@fragment fn f(@builtin(position) q:vec4f)->@location(0) vec4f{var a=vec4f(q.x*.001,.2,.3,.4);var b=a.wzyx;for(var i=0u;i<${IT}u;i++){a=a*0.999+b*0.001;b=b*0.998+a*0.002;}return a+b;}`});
- const pipe=await limit(d.createRenderPipelineAsync({layout:"auto",vertex:{module:m,entryPoint:"v"},fragment:{module:m,entryPoint:"f",targets:[{format:"rgba8unorm"}]}}),30);const tx=d.createTexture({size:[256,256],format:"rgba8unorm",usage:GPUTextureUsage.RENDER_ATTACHMENT});const vw=tx.createView();keep.push(m,pipe,tx,vw);stage="첫 그리기";
- return ramp(async n=>{const e=d.createCommandEncoder();const p=e.beginRenderPass({colorAttachments:[{view:vw,loadOp:"clear",storeOp:"store",clearValue:[0,0,0,1]}]});p.setPipeline(pipe);p.draw(3,n);p.end();d.queue.submit([e.finish()]);await d.queue.onSubmittedWorkDone();return n*65536*IT*24})}
-async function old(){stage="옛 방식 열기";const g=document.createElement("canvas").getContext("webgl2");if(!g)throw Error("옛 방식도 안 됨");const x=g.getExtension("WEBGL_debug_renderer_info");S.log.push("옛 방식 장치: "+(x?g.getParameter(x.UNMASKED_RENDERER_WEBGL):"이름 없음"));return null}
-if(!S.done&&S.n<MAX){const n=S.n++;save();$("h").textContent=names[n];
- try{if(n<3&&!navigator.gpu)throw Error("그래픽 계산 기능 없음");const r=await[()=>compute(false),()=>compute(true),draw,old][n]();S.log.push(names[n]+": 됨"+(r?" · 계산 속도 "+r.toFixed(2):""));S.done=n+1;save()}
- catch(e){await new Promise(r=>setTimeout(r,800));S.log.push(names[n]+": 멈춤 · "+stage+" · "+String(e.message).slice(0,90)+(S.lost?" · "+S.lost.slice(0,80):""));delete S.lost;save();if(S.n<MAX){show();setTimeout(()=>location.reload(),2500)}}}
-show();
-if(S.done){$("h").textContent=S.done<4?"준비됐어요":"옛 방식만 돼요";$("a").textContent="이 화면을 그대로 켜 두세요. 그림은 스스로 들어와요."}
-else if(S.n>=MAX){$("h").textContent="네 방법 모두 멈췄어요";$("a").textContent="이 화면을 사진으로 찍어 주세요."}
+const log=s=>{const p=document.createElement("p");p.textContent=s;$("log").append(p)};
+let stage="열기";
+const VS=`#version 300 es
+void main(){gl_Position=vec4(float(gl_VertexID&1)*4.-1.,float(gl_VertexID>>1)*4.-1.,0.,1.);}`;
+const SIMPLE=`#version 300 es
+precision highp float;out vec4 o;void main(){vec4 a=vec4(gl_FragCoord.x*.001,.2,.3,.4),b=a.wzyx;for(int i=0;i<64;i++){a=a*.999+b*.001;b=b*.998+a*.002;}o=a+b;}`;
+const PT=`#version 300 es
+precision highp float;precision highp int;uniform sampler2D prev;uniform int fr;uniform vec2 rs;out vec4 o;uint s;
+float r(){s=s*747796405u+2891336453u;uint w=((s>>((s>>28u)+4u))^s)*277803737u;return float((w>>22u)^w)/4294967296.;}
+vec3 dir(){float z=r()*2.-1.,a=r()*6.2831853,q=sqrt(max(0.,1.-z*z));return vec3(q*cos(a),q*sin(a),z);}
+const vec4 S[4]=vec4[4](vec4(0.,.1,0.,.8),vec4(-.05,.05,-.05,.33),vec4(.35,-.62,.75,.25),vec4(0.,-100.9,0.,100.));
+float hit(vec3 p,vec3 d,out int id){float b=1e9;id=-1;for(int i=0;i<4;i++){vec3 q=p-S[i].xyz;float h=dot(q,d),c=dot(q,q)-S[i].w*S[i].w,k=h*h-c;if(k<0.)continue;k=sqrt(k);float t=-h-k;if(t<1e-3)t=-h+k;if(t>1e-3&&t<b){b=t;id=i;}}return b;}
+void main(){s=uint(gl_FragCoord.x)*1973u+uint(gl_FragCoord.y)*9277u+uint(fr)*26699u+1u;r();
+vec2 u=(gl_FragCoord.xy+vec2(r(),r())-rs*.5)/rs.y;vec3 p=vec3(0.,.15,4.2),d=normalize(vec3(u,-1.6)),c=vec3(0.),w=vec3(1.);
+for(int b=0;b<9;b++){int id;float t=hit(p,d,id);if(id<0){float m=pow(max(dot(d,normalize(vec3(-.6,.7,.35))),0.),60.);float k=pow(max(dot(d,normalize(vec3(.9,.2,-.3))),0.),12.);c+=w*(vec3(.02,.03,.07)+m*vec3(9.,10.,13.)+k*vec3(.35,.5,1.));break;}
+p+=d*t;vec3 n=(p-S[id].xyz)/S[id].w;
+if(id==0){bool in_=dot(d,n)>0.;vec3 m=in_?-n:n;float e=in_?1.45:1./1.45,q=min(dot(-d,m),1.);vec3 f=refract(d,m,e);float r0=.0337,F=r0+(1.-r0)*pow(1.-q,5.);if(dot(f,f)<.01||r()<F)d=reflect(d,m);else d=normalize(f);if(in_)w*=exp(-t*vec3(.35,.18,.06));}
+else{if(id==1){c+=w*vec3(1.6,.7,.18);w*=vec3(.8,.45,.25);}else w*=id==2?vec3(.82,.8,.76):vec3(.16,.18,.25);d=normalize(n+dir()*.999);}
+if(b>3){float q=max(w.x,max(w.y,w.z));if(r()>q)break;w/=q;}}
+vec4 q=texelFetch(prev,ivec2(gl_FragCoord.xy),0);o=fr==0?vec4(c,1.):q+vec4(c,1.);}`;
+const OUT=`#version 300 es
+precision highp float;uniform sampler2D prev;out vec4 o;void main(){vec4 q=texelFetch(prev,ivec2(gl_FragCoord.xy),0);vec3 c=q.rgb/max(q.a,1.);c=c/(1.+c);o=vec4(pow(c,vec3(1./2.2)),1.);}`;
+try{
+ const cv=$("cv"),g=cv.getContext("webgl2",{antialias:false,powerPreference:"high-performance",preserveDrawingBuffer:true});if(!g)throw Error("그래픽을 열 수 없어요 (인터넷 창을 완전히 껐다 켜 주세요)");
+ const ck=()=>{if(g.isContextLost())throw Error("그래픽 연결이 끊김")};
+ const x=g.getExtension("WEBGL_debug_renderer_info");log("장치: "+(x?g.getParameter(x.UNMASKED_RENDERER_WEBGL):"이름 없음"));
+ const prog=async f=>{const p=g.createProgram();for(const[k,s]of[[g.VERTEX_SHADER,VS],[g.FRAGMENT_SHADER,f]]){const h=g.createShader(k);g.shaderSource(h,s);g.compileShader(h);g.attachShader(p,h)}g.linkProgram(p);await wait(50);if(!g.getProgramParameter(p,g.LINK_STATUS)){ck();throw Error("프로그램 준비 실패 "+(g.getProgramInfoLog(p)||"").slice(0,80))}return p};
+ const px=new Uint8Array(4),sync=()=>{g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,px);ck()};
+ g.bindVertexArray(g.createVertexArray());stage="간단한 그리기";$("h").textContent="간단한 그리기";
+ let p=await prog(SIMPLE);g.useProgram(p);g.viewport(0,0,360,640);let n=1,best=0;const s0=performance.now();
+ while(performance.now()-s0<8000){const s=performance.now();g.drawArraysInstanced(g.TRIANGLES,0,3,n);sync();const ms=performance.now()-s;best=Math.max(best,n*360*640*64*24/ms/1e9);if(ms<40&&n<2048)n*=2;await wait(8)}
+ log("간단한 그리기: 됨 · 계산 속도 "+best.toFixed(2));
+ stage="빛 따라가기 준비";$("h").textContent="빛 따라가기";if(!g.getExtension("EXT_color_buffer_float"))throw Error("정밀한 그림판을 못 씀");
+ p=await prog(PT);const q=await prog(OUT);const T=[0,1].map(()=>{const t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);g.texStorage2D(g.TEXTURE_2D,1,g.RGBA32F,360,640);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);const f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);return{t,f}});
+ stage="빛 따라가기";let k=0,busy=0;const s1=performance.now();
+ while(performance.now()-s1<20000){const s=performance.now();for(let i=0;i<4;i++){g.useProgram(p);g.uniform1i(g.getUniformLocation(p,"fr"),k);g.uniform2f(g.getUniformLocation(p,"rs"),360,640);g.bindTexture(g.TEXTURE_2D,T[k&1].t);g.bindFramebuffer(g.FRAMEBUFFER,T[1-(k&1)].f);g.drawArrays(g.TRIANGLES,0,3);k++}
+  g.useProgram(q);g.bindFramebuffer(g.FRAMEBUFFER,null);g.bindTexture(g.TEXTURE_2D,T[k&1].t);g.drawArrays(g.TRIANGLES,0,3);sync();busy+=performance.now()-s;await wait(0)}
+ log("빛 따라가기: 됨 · 1초에 "+(k/(busy/1000)).toFixed(0)+"겹 (유리 구슬, 작은 그림)");
+ $("h").textContent="준비됐어요";$("a").textContent="이 화면을 그대로 켜 두세요. 그림은 스스로 들어와요.";
+}catch(e){log("멈춤 · "+stage+" · "+String(e.message).slice(0,140));$("h").textContent="여기서 멈췄어요";$("a").textContent="이 화면을 사진으로 찍어 주세요."}
 </script></body></html>
