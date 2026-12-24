@@ -27,7 +27,7 @@ for(var i=0u;i<${IT}u;i++){a=fma(a,vec4f(.999),b*.001);b=fma(b,vec4f(.998),a*.00
  const sec=(performance.now()-s)/1000,tf=k*N*IT*24/sec/1e12;
  $("h").textContent="준비됐어요";$("a").textContent="이 화면을 그대로 켜 두세요. 그림은 스스로 들어와요.";
  const ok=await report({kind:"speed",tflops:+tf.toFixed(3),runs:k,wake:!!lock,w:innerWidth,h:innerHeight});
- $("b").textContent="계산 속도 "+tf.toFixed(2)+(ok?" · 결과를 보냈어요":" · 결과 보내기는 안 됐어요");
+ $("b").textContent="계산 속도 "+tf.toFixed(2)+" · 화면 켜 두기 "+(lock?"됨":"안 됨");
 }catch(e){$("h").textContent="문제가 있어요";$("a").textContent=e.message;report({kind:"error",m:String(e.message).slice(0,200)})}
 $("c").textContent="새 그림을 기다리고 있어요";
 </script></body></html>
