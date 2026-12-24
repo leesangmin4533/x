@@ -1,0 +1,12 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>결과 보내기</title>
+<style>body{margin:0;background:#0b1020;color:#e8ecf5;font:3vh/1.4 "Segoe UI","Malgun Gothic",sans-serif;padding:6vh 5vw}h1{font-size:6vh;margin:0 0 2vh}</style></head>
+<body><h1 id="h">결과를 보내고 있어요</h1><p id="a"></p><script type="module">
+// sends only test timings kept by the earlier test pages (no pictures), in parts under 4 KB
+const TO="https://ntfy.sh/rff761ef0462fa8a1ab9115698090", $=i=>document.getElementById(i), v=new URLSearchParams(location.search).get("v")||"0", wait=ms=>new Promise(r=>setTimeout(r,ms));
+setInterval(async()=>{try{const n=await(await fetch("../version.json?t="+Date.now(),{cache:"no-store"})).json();if(String(n.v)!==v)location.replace(n.page?"../"+n.page+"?v="+n.v:"../?v="+n.v)}catch{}},20000);
+const all={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!/^leg\d-/.test(k))continue;try{const d=JSON.parse(localStorage.getItem(k));delete d.pics;all[k]=d}catch{}}
+const b=new TextEncoder().encode(JSON.stringify(all));let s="";for(const c of b)s+=String.fromCharCode(c);const t=btoa(s),of=Math.ceil(t.length/3000);
+for(let n=0;n<of;){try{const r=await fetch(TO,{method:"POST",body:`${v} ${n+1}/${of} ${t.slice(n*3000,(n+1)*3000)}`});if(!r.ok)throw 0;n++;$("a").textContent=`${n} / ${of}`;await wait(1500)}catch{$("a").textContent="잠깐 막혔어요. 1분 뒤에 다시 보내요.";await wait(60000)}}
+$("h").textContent="결과를 다 보냈어요";$("a").textContent="새 일을 기다리고 있어요. 이 화면을 그대로 두세요.";
+try{await navigator.wakeLock.request("screen")}catch{}
+</script></body></html>
